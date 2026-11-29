@@ -120,7 +120,7 @@ class TestTheSchedulerActuallyDropsThem:
             NewsItem(headline="b", voice="後編の入場特典発表されてた 行くしかないやつじゃん"),
         ]))
 
-        assert writer.written == ["8th的日程出来了 明年春天又要冲了"]
+        assert [w.split("（")[0] for w in writer.written] == ["8th的日程出来了 明年春天又要冲了"]
 
     @pytest.mark.asyncio
     async def test_without_a_persona_nothing_is_dropped(self):

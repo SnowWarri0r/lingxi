@@ -107,6 +107,28 @@ class WorldScheduler:
             print(f"[world] recent-scan lookup failed: {e}", flush=True)
             return []
 
+    async def _seen_urls(self, days: int = 14) -> set[str]:
+        """Pages already written up as news, kept as a `url:` tag.
+
+        The scan is told what it reported in the last three days, by her
+        sentence. On 11-29 it brought back the page it had written up on
+        11-25 — four days earlier, out of that list — reworded, and as new.
+        A page is a page however it is retold.
+        """
+        if self._fact_retriever is None:
+            return set()
+        try:
+            from lingxi.facts.models import FactType as _FactType
+            facts = await self._fact_retriever._store.query(
+                subject="world", type=_FactType.EVENT,
+                since=datetime.now() - timedelta(days=days),
+                limit=200, include_expired=True,
+            )
+        except Exception as e:
+            print(f"[world] seen-url lookup failed: {e}", flush=True)
+            return set()
+        return {t[4:] for f in facts for t in f.tags if t.startswith("url:")}
+
     async def _already_fetched_today(self) -> bool:
         """Return True if world facts for today already exist in the facts table."""
         if self._fact_retriever is None:
@@ -157,9 +179,25 @@ class WorldScheduler:
             from lingxi.facts.models import FactType as _FactType
             from lingxi.world.script_filter import foreign_ratio, reads_as_hers
             from datetime import datetime as _dt, timedelta as _td
+            seen = await self._seen_urls()
             for item in briefing.items:
                 content = (item.voice or item.headline or "").strip()
                 if not content:
+                    continue
+                # Her sentence is short and drops whose show it was (「突然官宣
+                # 追加场」, the headline naming the festival left behind).
+                # Every later step then guessed the owner, and an opener told
+                # him it was her favourite unit's. Asking her sentence to name it changed nothing in 4
+                # tries; carrying the headline took the wrong guess from 8 of
+                # 8 curations to 0. Only a headline she could say rides along.
+                headline = (item.headline or "").strip()
+                tail = (f"（{headline}）" if headline and item.voice
+                        and headline not in content
+                        and reads_as_hers(headline, reference) else "")
+                url = _page(item.url)
+                if url and url in seen:
+                    print(f"[world] dropped (page already scanned): {content[:40]}",
+                          flush=True)
                     continue
                 # The prompt asks for her language and gets it about half the
                 # time; an item she cannot say is worse than one item fewer.
@@ -169,12 +207,14 @@ class WorldScheduler:
                     continue
                 await self._world_writer.write(
                     subject="world",
-                    content=content,
+                    content=content + tail,
                     type=_FactType.EVENT,
                     ts=_dt.combine(briefing.date, _dt.min.time()),
-                    tags=[item.category],
+                    tags=[item.category] + ([f"url:{url}"] if url else []),
                     expires_at=_dt.now() + _td(days=2),
                 )
+                if url:
+                    seen.add(url)
         except Exception as e:
             print(f"[world] facts write failed: {e}", flush=True)
 
@@ -185,3 +225,11 @@ class WorldScheduler:
             recent=await self._recently_scanned(),
         )
         await self._write(briefing)
+
+
+def _page(url: str | None) -> str:
+    """The page a URL names, whatever scheme or trailing slash it came with."""
+    u = (url or "").strip().split("#", 1)[0]
+    if "://" in u:
+        u = u.split("://", 1)[1]
+    return u.rstrip("/").lower()
