@@ -16,7 +16,14 @@ and a half days, her days went unplanned, and the check said ok. On 11-22 a
 single refused call at 07:00 left her a day with four moments in it instead
 of forty. So a refused credential in the last AUTH_WINDOW counts as down,
 and so do memory ticks failing for longer than TICK_STREAK with none
-succeeding in between. Alerts go to the Mac's
+succeeding in between.
+
+From 11-23 the embedding account was overdue. Calls failed for two days,
+then a restart found the probe failing, fell back to keyword search and
+stopped calling it, so nothing more was logged: recall by meaning, the
+voice anchors and every "said this already" guard were off for eight days
+while the check said ok. So a failed probe at the latest start, or an
+embedding error in the last AUTH_WINDOW, counts as down too. Alerts go to the Mac's
 notification centre, not through the bot itself, which is the thing that
 may be broken. State is kept so a long outage notifies once.
 """
@@ -42,6 +49,10 @@ SCAN = 200_000           # bytes of log read for failing calls
 AUTH_WINDOW = 60 * 60    # a refused credential this recent is down
 TICK_STREAK = 60 * 60    # memory ticks failing this long are down
 _AUTH = ("authentication_error", "API error 401")
+_EMBED_ERR = "embedding API error"
+_EMBED_OFF = "[embedding] probe failed"
+_STARTED = "飞书机器人已启动"
+START_SCAN = 5_000_000   # bytes of log searched for the latest start
 _STAMP = re.compile(r"^(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d) (.*)$")
 
 
@@ -98,6 +109,32 @@ def failing_calls(text: str, now: float) -> str:
     return ""
 
 
+def embedding_off(text: str, now: float) -> str:
+    """Why recall by meaning is off, or "".
+
+    `text` must reach back past the latest start: the probe runs once, and a
+    bot that fell back never mentions it again.
+    """
+    start = text.rfind(_STARTED)
+    if start != -1:
+        prev = text.rfind(_STARTED, 0, start)
+        boot = text[prev + 1 if prev != -1 else 0:start]
+        if _EMBED_OFF in boot:
+            why = _reason(boot[boot.rfind(_EMBED_OFF):])
+            return f"向量服务启动时连不上，语义检索和去重都关着{why}；修好后要重启"
+    for t, rest in reversed(list(_lines(text[-SCAN:], now))):
+        if now - t > AUTH_WINDOW:
+            break
+        if _EMBED_ERR in rest:
+            return f"向量服务报错{_reason(rest)}"
+    return ""
+
+
+def _reason(line: str) -> str:
+    m = re.search(r'"code":"(\w+)"', line)
+    return f"（{m.group(1)}）" if m else ""
+
+
 def problem(*, alive: bool, log: Path, now: float) -> str:
     """Why the bot is down, or "" when it looks fine."""
     if not alive:
@@ -112,7 +149,8 @@ def problem(*, alive: bool, log: Path, now: float) -> str:
     if last_tb > last_ok:
         lines = [l for l in text[last_tb:].splitlines() if l.strip()]
         return f"启动报错：{lines[-1][:80]}" if lines else "启动报错"
-    return failing_calls(tail(log, SCAN), now)
+    return (failing_calls(tail(log, SCAN), now)
+            or embedding_off(tail(log, START_SCAN), now))
 
 
 def notify(title: str, body: str) -> None:

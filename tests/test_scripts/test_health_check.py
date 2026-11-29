@@ -100,3 +100,45 @@ def test_a_tick_that_succeeds_ends_the_streak(tmp_path):
 def test_a_few_failed_ticks_are_not_an_outage(tmp_path):
     log = _log(tmp_path, _ticks(NOW - 15 * 60, NOW))
     assert hc.problem(alive=True, log=log, now=NOW) == ""
+
+
+_OVERDUE = ('Doubao embedding API error 403: {"error":{"code":"AccountOverdueError",'
+            '"message":"overdue"}}')
+
+
+def _start(t, probe):
+    return (f"{_stamp(t)} {probe}\n"
+            f"{_stamp(t + 1)}   飞书机器人已启动 (WebSocket 长连接)\n")
+
+
+def test_a_start_that_fell_back_to_keywords_is_down_long_after(tmp_path):
+    """The probe runs once; after it fails nothing more is ever logged."""
+    quiet = "".join(f"{_stamp(t)} [proactive] {{}}\n"
+                    for t in range(int(NOW - 5 * 86400), int(NOW), 3600))
+    log = _log(tmp_path, _start(NOW - 6 * 86400,
+                                f"[embedding] probe failed, falling back to keyword search: {_OVERDUE}")
+               + quiet)
+    why = hc.problem(alive=True, log=log, now=NOW)
+    assert "向量服务" in why and "AccountOverdueError" in why and "重启" in why
+
+
+def test_a_restart_that_reaches_the_embedding_service_clears_it(tmp_path):
+    log = _log(tmp_path,
+               _start(NOW - 86400, f"[embedding] probe failed, falling back to keyword search: {_OVERDUE}")
+               + _start(NOW - 600, "[embedding] detected dimension: 2048")
+               + f"{_stamp(NOW - 60)} [proactive] {{}}\n")
+    assert hc.problem(alive=True, log=log, now=NOW) == ""
+
+
+def test_embedding_calls_failing_while_running_are_down(tmp_path):
+    log = _log(tmp_path, _start(NOW - 86400, "[embedding] detected dimension: 2048")
+               + f"{_stamp(NOW - 900)} [proactive] semantic dup check unavailable: {_OVERDUE}\n"
+               + f"{_stamp(NOW - 60)} [proactive] {{}}\n")
+    assert hc.problem(alive=True, log=log, now=NOW) == "向量服务报错（AccountOverdueError）"
+
+
+def test_an_old_embedding_error_is_over(tmp_path):
+    log = _log(tmp_path, _start(NOW - 86400, "[embedding] detected dimension: 2048")
+               + f"{_stamp(NOW - 3 * 3600)} [stories] told check failed: {_OVERDUE}\n"
+               + f"{_stamp(NOW - 60)} [proactive] {{}}\n")
+    assert hc.problem(alive=True, log=log, now=NOW) == ""
