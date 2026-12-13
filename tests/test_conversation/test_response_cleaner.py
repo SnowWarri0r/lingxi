@@ -51,6 +51,16 @@ class TestMonologueLeak:
         assert "聊过" in cleaned
         assert "我们" in cleaned
 
+    def test_keeps_a_story_about_someone_else(self):
+        # 她 here is her sister, not the person she is talking to. The line
+        # was cut and the opener went out as its second bubble alone.
+        text = ("早！昨天跟姐姐打电话 她最后问我「还想继续唱吗」 我说废话 她笑了\n\n"
+                "挂完倒是特别踏实 你说奇不奇怪")
+        assert clean_speech(text) == text
+
+    def test_drops_the_other_side_named_as_a_third_person(self):
+        assert clean_speech("对方问我最近在忙什么", fallback=False) == ""
+
     def test_keeps_咱们_followup(self):
         text = "刚才在想咱们聊起的那个事"
         assert "聊起" in clean_speech(text)

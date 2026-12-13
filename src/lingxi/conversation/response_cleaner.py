@@ -94,12 +94,15 @@ _MONOLOGUE_PATTERNS = [
         r"[^\n]*$",
         re.MULTILINE,
     ),
-    # Bare "他/她/对方 ...问我 X" at line scope — Aria addressing user as
-    # third-person is almost always narration leak. Only triggers when the
-    # line has no second-person / joint pronoun anywhere.
+    # Bare "对方 ...问我 X" at line scope: the person she is talking to,
+    # named in the third person. Only triggers when the line has no second-
+    # person / joint pronoun anywhere. 他/她 are left out here: a persona with
+    # a sister and bandmates says 「她最后问我…」 about them. Across 440
+    # logged replies the bare 他/她 form cut two such stories and caught no
+    # leak, and once took an opener's first bubble and sent the second alone.
     re.compile(
         r"^(?![^\n]*(?:你|我们|咱们))"
-        r"[^\n]*?(?:他|她|对方)[^\n]{0,12}?(?:问|说|跟|对|和)我[^\n]*$",
+        r"[^\n]*?对方[^\n]{0,12}?(?:问|说|跟|对|和)我[^\n]*$",
         re.MULTILINE,
     ),
 ]
