@@ -122,7 +122,9 @@ def embedding_off(text: str, now: float) -> str:
         if _EMBED_OFF in boot:
             why = _reason(boot[boot.rfind(_EMBED_OFF):])
             return f"向量服务启动时连不上，语义检索和去重都关着{why}；修好后要重启"
-    for t, rest in reversed(list(_lines(text[-SCAN:], now))):
+    # Errors from before the latest start belong to the process it replaced.
+    running = text[start:] if start != -1 else text
+    for t, rest in reversed(list(_lines(running[-SCAN:], now))):
         if now - t > AUTH_WINDOW:
             break
         if _EMBED_ERR in rest:

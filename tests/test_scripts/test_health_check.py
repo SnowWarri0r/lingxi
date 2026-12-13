@@ -142,3 +142,11 @@ def test_an_old_embedding_error_is_over(tmp_path):
                + f"{_stamp(NOW - 3 * 3600)} [stories] told check failed: {_OVERDUE}\n"
                + f"{_stamp(NOW - 60)} [proactive] {{}}\n")
     assert hc.problem(alive=True, log=log, now=NOW) == ""
+
+
+def test_errors_from_before_a_good_restart_are_over(tmp_path):
+    log = _log(tmp_path,
+               _start(NOW - 1200, f"[embedding] probe failed, falling back to keyword search: {_OVERDUE}")
+               + _start(NOW - 600, "[embedding] detected dimension: 2048")
+               + f"{_stamp(NOW - 60)} [proactive] {{}}\n")
+    assert hc.problem(alive=True, log=log, now=NOW) == ""
