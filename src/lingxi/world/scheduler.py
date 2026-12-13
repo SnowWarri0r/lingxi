@@ -102,10 +102,20 @@ class WorldScheduler:
                 subject="world", type=_FactType.EVENT, since=since,
                 limit=40, include_expired=True,
             )
-            return [f.content for f in facts]
         except Exception as e:
             print(f"[world] recent-scan lookup failed: {e}", flush=True)
             return []
+        # The fetch writes like what it is shown here. With these in the
+        # source's language 8 of 8 fetches came back in it, against 0 of 8
+        # with them in hers, so one slip that got past the filter became
+        # every day's news. Only what reads as hers is shown back.
+        try:
+            from lingxi.world.script_filter import (
+                persona_script_reference, reads_as_hers)
+            reference = persona_script_reference(self._persona)
+        except Exception:
+            reference = ""
+        return [f.content for f in facts if reads_as_hers(f.content, reference)]
 
     async def _seen_urls(self, days: int = 14) -> set[str]:
         """Pages already written up as news, kept as a `url:` tag.

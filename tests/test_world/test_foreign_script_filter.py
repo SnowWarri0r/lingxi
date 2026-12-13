@@ -143,3 +143,33 @@ class TestTheSchedulerActuallyDropsThem:
         ]))
 
         assert len(writer.written) == 1
+
+
+class TestAGlossInHerProseIsNotHerScript:
+    """A Japanese gloss in brackets in her biography made hiragana hers.
+
+    One motto quoted in the original after its translation was enough: from
+    then on the filter passed every Japanese item, they became her scanned
+    news, and the next fetch, shown them as what she had already read, wrote
+    in Japanese too — 81 of 97 items in four weeks.
+    """
+
+    def _persona(self):
+        from lingxi.persona.models import Identity, PersonaConfig
+        return PersonaConfig(
+            name="阿澪", id="amio",
+            identity=Identity(full_name="阿澪", background=(
+                "阿澪是从杭州来的女孩，在结ヶ丘读书。"
+                "信条是「想到就去做」（思い立ったが吉日）。")))
+
+    def test_a_japanese_item_is_still_foreign(self):
+        from lingxi.world.script_filter import persona_script_reference
+        ref = persona_script_reference(self._persona())
+
+        assert not reads_as_hers("後編の入場特典発表されてた 行くしかないやつじゃん", ref)
+
+    def test_katakana_in_her_own_sentences_stays_hers(self):
+        from lingxi.world.script_filter import persona_script_reference
+        ref = persona_script_reference(self._persona())
+
+        assert reads_as_hers("结ヶ丘今天开放日 人好多", ref)

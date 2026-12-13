@@ -32,6 +32,8 @@ than mis-rejects, and losing an item she could have said is the worse error.
 
 from __future__ import annotations
 
+import re
+
 
 # Real items separate 0% (hers) from 36% (the source's). The binding case is
 # neither: a sentence of hers naming a hiragana-spelled voice actor —
@@ -111,4 +113,11 @@ def persona_script_reference(persona) -> str:
     bio = getattr(persona, "biography", None)
     for field in ("background", "summary"):
         parts.append(str(getattr(bio, field, "") or ""))
-    return "\n".join(p for p in parts if p)
+    # A gloss in brackets is the original of something she just said in her
+    # own words — 「想到就是好日子」（思い立ったが吉日） — so it is borrowed text
+    # however long it runs. Left in, that one motto made hiragana hers and the
+    # filter passed every Japanese item from then on.
+    return _GLOSS.sub("", "\n".join(p for p in parts if p))
+
+
+_GLOSS = re.compile(r"[（(][^（()）]*[)）]")
